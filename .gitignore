@@ -1,0 +1,6 @@
+node_modules/
+site/
+dist/
+.testrun/
+*.log
+.DS_Store

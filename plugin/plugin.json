@@ -1,0 +1,33 @@
+{
+  "id": "commonpages.workbench",
+  "name": "常用页",
+  "version": "0.2.0",
+  "apiVersion": 2,
+  "minAppVersion": "0.1.0",
+  "description": "收藏常用网址，按分组和最近打开整理，并在宿主的单视图页边浏览器中打开。",
+  "author": "yebian",
+  "repository": "https://github.com/bomu1121/commonpages",
+  "license": "MIT",
+  "features": [
+    "收藏 http/https 网址，支持标题、分组与最近打开",
+    "搜索标题、网址或分组，按分组或最近打开切换",
+    "在宿主页边浏览器中打开，不新建 WebView、不提供多标签",
+    "收藏保存在宿主按插件隔离的本机存储，最多 1 MiB，不参与同步",
+    "不抓正文、不下载图标、不直接联网"
+  ],
+  "main": "main.js",
+  "permissions": ["browser:open", "storage:readwrite"],
+  "panels": [
+    {
+      "id": "workbench",
+      "title": "常用页",
+      "url": "https://commonpages.invalid/",
+      "local": "index.html",
+      "width": 1480,
+      "height": 940,
+      "context": "workbench",
+      "capabilities": [],
+      "fields": []
+    }
+  ]
+}
