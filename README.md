@@ -51,8 +51,9 @@ npm run package
 
 - `commonpages.workbench-<version>.zip`
 - `commonpages.workbench-<version>.zip.sha256`
+- `registry.json`
 
-插件仓库独立发布：`package.json` 与 `plugin.json` 必须同版本。提交后打 `v<version>` 标签并推送，GitHub Release workflow 会重新跑 verify、打包并上传 ZIP 与 SHA256。
+`registry.json` 由打包脚本按版本、ZIP 地址和 SHA256 生成；宿主插件页「检查更新」读取它，只显示版本差，不会自动下载或安装。插件仓库独立发布：`package.json` 与 `plugin.json` 必须同版本。提交后打 `v<version>` 标签并推送，GitHub Release workflow 会重新跑 verify、打包并上传 ZIP、SHA256 与 registry。
 
 ```powershell
 git tag v0.2.0

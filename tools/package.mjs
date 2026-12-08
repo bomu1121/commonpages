@@ -60,6 +60,12 @@ const repository = (process.env.REPOSITORY_URL || manifest.repository || '').tri
 if (repository) {
   assert(/^https:\/\/[^\s]+$/.test(repository) && repository.length <= 500, 'repository must be an https URL')
 }
+const repositoryUrl = repository.replace(/\.git$/, '')
+assert(repositoryUrl, 'repository is required to publish registry.json')
+assert(
+  manifest.registry === `${repositoryUrl}/releases/latest/download/registry.json`,
+  `plugin.json registry must point at ${repositoryUrl}/releases/latest/download/registry.json`,
+)
 
 const refType = (process.env.GITHUB_REF_TYPE || '').trim()
 const tag = (process.env.RELEASE_TAG || (refType === 'tag' ? process.env.GITHUB_REF_NAME : '') || '').trim()
@@ -91,8 +97,22 @@ const zipPath = path.join(distDir, zipName)
 fs.writeFileSync(zipPath, Buffer.from(zipped))
 const digest = crypto.createHash('sha256').update(zipped).digest('hex')
 fs.writeFileSync(`${zipPath}.sha256`, `${digest}  ${zipName}\n`)
+const releaseTag = tag || `v${version}`
+const registry = {
+  plugins: [
+    {
+      id: PLUGIN_ID,
+      version,
+      zip: `${repositoryUrl}/releases/download/${releaseTag}/${zipName}`,
+      sha256: digest,
+      minAppVersion: manifest.minAppVersion,
+    },
+  ],
+}
+fs.writeFileSync(path.join(distDir, 'registry.json'), `${JSON.stringify(registry, null, 2)}\n`)
 
 console.log(`Packaged ${PLUGIN_ID} ${version}`)
 console.log(`Files: ${files.length} · ZIP: ${(zipped.length / 1024).toFixed(1)} KiB`)
 console.log(`ZIP: ${zipPath}`)
+console.log(`Registry: ${path.join(distDir, 'registry.json')}`)
 console.log(`SHA256: ${digest}`)

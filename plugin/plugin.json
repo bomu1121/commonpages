@@ -7,6 +7,7 @@
   "description": "收藏常用网址，按分组和最近打开整理，并在宿主的单视图页边浏览器中打开。",
   "author": "yebian",
   "repository": "https://github.com/bomu1121/commonpages",
+  "registry": "https://github.com/bomu1121/commonpages/releases/latest/download/registry.json",
   "license": "MIT",
   "features": [
     "收藏 http/https 网址，支持标题、分组与最近打开",

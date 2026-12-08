@@ -26,3 +26,4 @@ jobs:
           path: |
             dist/*.zip
             dist/*.sha256
+            dist/registry.json

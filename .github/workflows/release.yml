@@ -29,5 +29,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $assets = Get-ChildItem dist -File | Where-Object { $_.Extension -in '.zip', '.sha256' } | ForEach-Object { $_.FullName }
+          $assets = Get-ChildItem dist -File | Where-Object { $_.Extension -in '.zip', '.sha256' -or $_.Name -eq 'registry.json' } | ForEach-Object { $_.FullName }
           gh release create $env:GITHUB_REF_NAME @assets --title "CommonPages $env:GITHUB_REF_NAME" --generate-notes
