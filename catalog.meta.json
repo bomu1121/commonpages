@@ -1,0 +1,19 @@
+{
+  "name": "常用页",
+  "summary": "收藏常用网址，用固定页栏和标签方式打开。",
+  "description": "常驻固定页栏放常用站点，固定页与普通网页都按标签打开，可同时存在多个；宿主为每个标签维护独立原生 WebView，切换时只显示当前标签。收藏保存在按插件隔离的本机存储里，不抓正文、不直接联网。",
+  "author": "yebian",
+  "license": "MIT",
+  "repository": "https://github.com/bomu1121/commonpages",
+  "categories": [
+    "效率",
+    "浏览"
+  ],
+  "keywords": [
+    "书签",
+    "网址",
+    "标签页",
+    "常用网站"
+  ],
+  "screenshots": []
+}
