@@ -40,4 +40,4 @@ const files = fs.readdirSync(target, { recursive: true }).filter((entry) => {
 })
 console.log(`Installed CommonPages to ${target}`)
 console.log(`${files.length} files copied. Restart or refresh Wensu, then enable the plugin in /plugins.`)
-console.log('Permissions: browser:open, storage:readwrite')
+console.log('Permissions: browser:open, storage:readwrite, favicon:read')

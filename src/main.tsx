@@ -1,20 +1,47 @@
 import { render } from 'preact'
 
-import { App } from './App'
+import { App, loadBookmarks } from './App'
 import { postHostPainted, postHostReady } from './transport'
+import type { Bookmark } from './types'
 import './styles.css'
 
 const THEMES = ['neutral', 'warm', 'graphite', 'noblue']
 const TOKEN_NAME = /^--[a-z0-9-]+$/
+const params = new URLSearchParams(window.location.search)
+const embedded = window.parent !== window
 
-function applyTheme(theme: unknown, mode: unknown): void {
+function colorValue(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  const text = value.trim()
+  if (text.length > 120) return ''
+  return /^(#[0-9a-f]{3,8}|rgba?\(|hsla?\(|oklch\(|oklab\(|lab\(|lch\(|color\()/i.test(text)
+    ? text
+    : ''
+}
+
+function initialMode(): 'light' | 'dark' {
+  const mode = params.get('mode')
+  if (mode === 'light' || mode === 'dark') return mode
+  if (embedded) return 'light'
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+}
+
+function initialTheme(): string {
+  const theme = params.get('theme')
+  return typeof theme === 'string' && THEMES.includes(theme) ? theme : 'neutral'
+}
+
+function applyTheme(theme: unknown, mode: unknown, background?: unknown): void {
   if (typeof theme !== 'string' || !THEMES.includes(theme)) return
   if (mode !== 'light' && mode !== 'dark') return
   const root = document.documentElement
   root.dataset.theme = theme
   root.dataset.mode = mode
   root.style.colorScheme = mode
-  root.style.background = mode === 'dark' ? '#0d0d0d' : '#f3f3f3'
+  root.style.background =
+    colorValue(background) ||
+    colorValue(params.get('bg')) ||
+    (mode === 'dark' ? '#151514' : '#f7f7f5')
 }
 
 function applyTokens(tokens: unknown): void {
@@ -50,7 +77,6 @@ function stylesReady(): Promise<void> {
 const root = document.getElementById('app')
 if (!root) throw new Error('CommonPages root element is missing')
 
-const embedded = window.parent !== window
 let booted = false
 let booting = false
 
@@ -58,7 +84,14 @@ async function boot(): Promise<void> {
   if (booted || booting) return
   booting = true
   await stylesReady()
-  render(<App />, root as HTMLElement)
+  let initialBookmarks: Bookmark[] = []
+  let initialError = ''
+  try {
+    initialBookmarks = await loadBookmarks()
+  } catch (cause) {
+    initialError = cause instanceof Error ? cause.message : String(cause)
+  }
+  render(<App initialBookmarks={initialBookmarks} initialError={initialError} />, root as HTMLElement)
   booted = true
   if (embedded) {
     requestAnimationFrame(() => {
@@ -73,15 +106,18 @@ window.addEventListener('message', (event) => {
     | { type?: string; theme?: unknown; mode?: unknown; tokens?: unknown }
     | undefined
   if (!data || data.type !== 'pane:theme') return
-  applyTheme(data.theme, data.mode)
-  applyTokens(data.tokens)
+  const tokens = data.tokens && typeof data.tokens === 'object' && !Array.isArray(data.tokens)
+    ? (data.tokens as Record<string, unknown>)
+    : {}
+  applyTheme(data.theme, data.mode, tokens['--shell-surface'])
+  applyTokens(tokens)
 })
 
 if (embedded) {
-  applyTheme('neutral', window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+  applyTheme(initialTheme(), initialMode())
   postHostReady()
-  window.setTimeout(() => void boot(), 120)
+  void boot()
 } else {
-  applyTheme('neutral', window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+  applyTheme(initialTheme(), initialMode())
   void boot()
 }

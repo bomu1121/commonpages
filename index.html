@@ -5,6 +5,38 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <title>常用页</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #f7f7f5; }
+      html[data-mode="dark"], html[data-mode="dark"] body { background: #151514; }
+      #app { height: 100%; }
+    </style>
+    <script>
+      (function () {
+        var root = document.documentElement
+        var params = new URLSearchParams(window.location.search)
+        var themes = ['neutral', 'warm', 'graphite', 'noblue']
+        var theme = params.get('theme') || ''
+        var mode = params.get('mode') || ''
+        var embedded = false
+        try { embedded = window.parent !== window } catch (error) { embedded = true }
+        if (themes.indexOf(theme) < 0) {
+          try { theme = localStorage.getItem('wensu.pane.theme') || '' } catch (error) {}
+        }
+        if (themes.indexOf(theme) < 0) theme = 'neutral'
+        if (mode !== 'light' && mode !== 'dark') {
+          try { mode = localStorage.getItem('wensu.pane.mode') || '' } catch (error) {}
+        }
+        if (mode !== 'light' && mode !== 'dark') {
+          mode = embedded ? 'light' : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+        }
+        var bg = params.get('bg') || ''
+        if (!/^(#[0-9a-f]{3,8}|rgba?\(|hsla?\(|oklch\(|oklab\(|lab\(|lch\(|color\()/i.test(bg)) bg = ''
+        root.dataset.theme = theme
+        root.dataset.mode = mode
+        root.style.colorScheme = mode
+        root.style.background = bg || (mode === 'dark' ? '#151514' : '#f7f7f5')
+      })()
+    </script>
   </head>
   <body>
     <div id="app"></div>

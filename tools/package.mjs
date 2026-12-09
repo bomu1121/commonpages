@@ -45,7 +45,7 @@ assert(manifest.main === 'main.js', 'plugin.json main must be main.js')
 assert(fs.existsSync(path.join(pluginDir, 'main.js')), 'plugin/main.js is missing')
 assert(fs.existsSync(path.join(siteDir, 'index.html')), 'site/index.html is missing; run npm run build first')
 assert(Array.isArray(manifest.permissions), 'plugin.json permissions must be an array')
-for (const permission of ['browser:open', 'storage:readwrite']) {
+for (const permission of ['browser:open', 'storage:readwrite', 'favicon:read']) {
   assert(manifest.permissions.includes(permission), `plugin.json must declare ${permission}`)
 }
 assert(Array.isArray(manifest.panels) && manifest.panels.length === 1, 'plugin.json must declare one panel')
