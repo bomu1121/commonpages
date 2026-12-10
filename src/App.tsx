@@ -1,27 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 
 import { faviconGet, onBrowserState, openBrowser, storageGet, storageSet } from './transport'
-import type { Bookmark, BookmarkDraft, BookmarkGroup } from './types'
+import type { Bookmark, BookmarkDraft } from './types'
 
 const STORAGE_KEY = 'bookmarks.v1'
 const STORAGE_VERSION = 2
 const CHUNK_PREFIX = 'bookmarks.v2.'
 const CHUNK_BYTES = 180 * 1024
-const ALL_GROUPS = '__all'
-const UNGROUPED = '未分组'
-const RAIL_GROUP_HEIGHT = 24
+const SHOW_SEARCH_AT = 12
 const RAIL_ROW_HEIGHT = 34
-const RAIL_GROUP_GAP = 6
+const RAIL_EDITOR_HEIGHT = RAIL_ROW_HEIGHT * 2
 const RAIL_OVERSCAN = 360
-
-type SortMode = 'group' | 'recent'
 
 type RailRow =
   | {
-      kind: 'group'
+      kind: 'editor'
       key: string
-      name: string
-      count: number
       top: number
       height: number
     }
@@ -66,9 +60,11 @@ function titleFromUrl(url: string): string {
   }
 }
 
-function siteKey(value: string): string {
+function pageKey(value: string): string {
   try {
-    return new URL(value).origin
+    const url = new URL(value)
+    const path = url.pathname.replace(/\/+$/, '') || '/'
+    return `${url.origin}${path}${url.search}${url.hash}`
   } catch {
     return value
   }
@@ -118,10 +114,6 @@ function parseBookmarks(raw: string | null): Bookmark[] {
         typeof row.title === 'string' && row.title.trim()
           ? row.title.trim().slice(0, 200)
           : titleFromUrl(url),
-      group:
-        typeof row.group === 'string' && row.group.trim()
-          ? row.group.trim().slice(0, 60)
-          : UNGROUPED,
       createdAt,
       updatedAt: typeof row.updatedAt === 'number' ? row.updatedAt : createdAt,
       lastOpenedAt: typeof row.lastOpenedAt === 'number' ? row.lastOpenedAt : 0,
@@ -267,20 +259,10 @@ function useFavicon(url: string): string | null {
   return icon
 }
 
-function groupHue(name: string): number {
+function titleHue(title: string): number {
   let hash = 0
-  for (const char of name) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) % 360
+  for (const char of title) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) % 360
   return hash
-}
-
-function groupList(bookmarks: Bookmark[]): BookmarkGroup[] {
-  const counts = new Map<string, number>()
-  for (const bookmark of bookmarks) {
-    counts.set(bookmark.group, (counts.get(bookmark.group) || 0) + 1)
-  }
-  return [...counts.entries()]
-    .map(([name, count]) => ({ name, count }))
-    .sort((left, right) => left.name.localeCompare(right.name, 'zh-CN'))
 }
 
 function SearchIcon() {
@@ -288,14 +270,6 @@ function SearchIcon() {
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="11" cy="11" r="6.5" />
       <path d="m16 16 4 4" />
-    </svg>
-  )
-}
-
-function BookmarkIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M6.5 4.5h11v15l-5.5-3.6-5.5 3.6z" />
     </svg>
   )
 }
@@ -332,6 +306,14 @@ function TrashIcon() {
   )
 }
 
+function CheckIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="m5 12.5 4.5 4.5L19 7" />
+    </svg>
+  )
+}
+
 interface BookmarkRowProps {
   bookmark: Bookmark
   top: number
@@ -355,7 +337,7 @@ function BookmarkRow({
   onEdit,
   onRemove,
 }: BookmarkRowProps) {
-  const hue = groupHue(bookmark.group)
+  const hue = titleHue(bookmark.title)
   const icon = useFavicon(bookmark.url)
   const [broken, setBroken] = useState(false)
 
@@ -365,14 +347,14 @@ function BookmarkRow({
 
   return (
     <article
-      class={`cp-rail-item${active ? ' is-active' : ''}${busy ? ' is-busy' : ''}`}
+      class={`cp-rail-item${active ? ' is-active' : ''}`}
       style={{ top: `${top}px`, '--cp-hue': String(hue) } as Record<string, string>}
     >
       <button
         type="button"
         class="cp-rail-item-main"
-        title={`${bookmark.title}\n${bookmark.url}\n${bookmark.group} · ${relativeTime(bookmark.lastOpenedAt)}`}
-        disabled={busy}
+        title={`${bookmark.title}\n${bookmark.url}\n${relativeTime(bookmark.lastOpenedAt)}`}
+        disabled={busy || active}
         aria-current={active ? 'page' : undefined}
         onClick={() => onOpen(bookmark)}
       >
@@ -439,18 +421,18 @@ export function App({ initialBookmarks, initialError = '' }: AppProps) {
   const [loading, setLoading] = useState(initialBookmarks === undefined)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(initialError)
-  const [status, setStatus] = useState('')
   const [query, setQuery] = useState('')
-  const [selectedGroup, setSelectedGroup] = useState(ALL_GROUPS)
-  const [sortMode, setSortMode] = useState<SortMode>('group')
   const [editorOpen, setEditorOpen] = useState(false)
   const [editingId, setEditingId] = useState('')
   const [formError, setFormError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState('')
   const [busyId, setBusyId] = useState('')
   const [activeUrl, setActiveUrl] = useState('')
-  const [draft, setDraft] = useState<BookmarkDraft>({ url: '', title: '', group: '' })
+  const [draft, setDraft] = useState<BookmarkDraft>({ url: '', title: '' })
   const mainRef = useRef<HTMLElement>(null)
+  const urlInputRef = useRef<HTMLInputElement>(null)
+  const titleInputRef = useRef<HTMLInputElement>(null)
+  const editorRef = useRef<HTMLFormElement>(null)
   const virtualRef = useRef<HTMLDivElement>(null)
   const [scrollTop, setScrollTop] = useState(0)
   const [viewportHeight, setViewportHeight] = useState(700)
@@ -476,77 +458,44 @@ export function App({ initialBookmarks, initialError = '' }: AppProps) {
 
   useEffect(() => onBrowserState(setActiveUrl), [])
 
-  const groups = useMemo(() => groupList(bookmarks), [bookmarks])
-
-  useEffect(() => {
-    if (selectedGroup === ALL_GROUPS || groups.some((group) => group.name === selectedGroup)) return
-    setSelectedGroup(ALL_GROUPS)
-  }, [groups, selectedGroup])
-
   const visible = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase()
     return bookmarks.filter((bookmark) => {
-      if (selectedGroup !== ALL_GROUPS && bookmark.group !== selectedGroup) return false
+      if (editorOpen && editingId === bookmark.id) return true
       if (!needle) return true
-      return [bookmark.title, bookmark.url, bookmark.group].some((value) =>
+      return [bookmark.title, bookmark.url].some((value) =>
         value.toLocaleLowerCase().includes(needle),
       )
     })
-  }, [bookmarks, query, selectedGroup])
-
-  const grouped = useMemo(() => {
-    if (sortMode === 'recent') {
-      return [
-        {
-          name: '最近打开',
-          items: [...visible].sort(
-            (left, right) =>
-              right.lastOpenedAt - left.lastOpenedAt || right.updatedAt - left.updatedAt,
-          ),
-        },
-      ]
-    }
-    const map = new Map<string, Bookmark[]>()
-    for (const bookmark of visible) {
-      const list = map.get(bookmark.group) || []
-      list.push(bookmark)
-      map.set(bookmark.group, list)
-    }
-    return [...map.entries()]
-      .sort(([left], [right]) => left.localeCompare(right, 'zh-CN'))
-      .map(([name, items]) => ({
-        name,
-        items: items.sort((left, right) => left.title.localeCompare(right.title, 'zh-CN')),
-      }))
-  }, [sortMode, visible])
+  }, [bookmarks, query, editorOpen, editingId])
 
   const rail = useMemo(() => {
     const rows: RailRow[] = []
     let top = 0
-    for (const group of grouped) {
-      rows.push({
-        kind: 'group',
-        key: `group:${group.name}`,
-        name: group.name,
-        count: group.items.length,
-        top,
-        height: RAIL_GROUP_HEIGHT,
-      })
-      top += RAIL_GROUP_HEIGHT
-      for (const bookmark of group.items) {
-        rows.push({
-          kind: 'bookmark',
-          key: `bookmark:${bookmark.id}`,
-          bookmark,
-          top,
-          height: RAIL_ROW_HEIGHT,
-        })
-        top += RAIL_ROW_HEIGHT
-      }
-      top += RAIL_GROUP_GAP
+    if (editorOpen && !editingId) {
+      rows.push({ kind: 'editor', key: 'editor', top, height: RAIL_EDITOR_HEIGHT })
+      top += RAIL_EDITOR_HEIGHT
     }
-    return { rows, height: Math.max(0, top - (grouped.length ? RAIL_GROUP_GAP : 0)) }
-  }, [grouped])
+    for (const bookmark of visible) {
+      if (editorOpen && editingId === bookmark.id) {
+        rows.push({ kind: 'editor', key: 'editor', top, height: RAIL_EDITOR_HEIGHT })
+        top += RAIL_EDITOR_HEIGHT
+        continue
+      }
+      rows.push({
+        kind: 'bookmark',
+        key: `bookmark:${bookmark.id}`,
+        bookmark,
+        top,
+        height: RAIL_ROW_HEIGHT,
+      })
+      top += RAIL_ROW_HEIGHT
+    }
+    return {
+      rows,
+      height: top,
+    }
+  }, [visible, editorOpen, editingId])
 
   const renderedRows = useMemo(() => {
     const rangeTop = Math.max(0, scrollTop - listTop - RAIL_OVERSCAN)
@@ -575,11 +524,29 @@ export function App({ initialBookmarks, initialError = '' }: AppProps) {
       window.removeEventListener('resize', sync)
       observer.disconnect()
     }
-  }, [editorOpen, query, selectedGroup, sortMode, bookmarks.length, loading])
+  }, [editorOpen, query, bookmarks.length, loading])
 
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 })
-  }, [query, selectedGroup, sortMode])
+  }, [query])
+
+  useEffect(() => {
+    if (!editorOpen) return
+    if (!editingId) mainRef.current?.scrollTo({ top: 0 })
+    let second = 0
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        editorRef.current?.scrollIntoView({ block: 'nearest' })
+        const input = editingId ? titleInputRef.current : urlInputRef.current
+        input?.focus()
+        if (editingId && input) input.setSelectionRange(input.value.length, input.value.length)
+      })
+    })
+    return () => {
+      cancelAnimationFrame(first)
+      cancelAnimationFrame(second)
+    }
+  }, [editorOpen, editingId])
 
   async function commit(next: Bookmark[]): Promise<void> {
     const previous = bookmarks
@@ -592,16 +559,16 @@ export function App({ initialBookmarks, initialError = '' }: AppProps) {
     }
   }
 
-  function startCreate(group = selectedGroup === ALL_GROUPS ? '' : selectedGroup): void {
+  function startCreate(): void {
     setEditingId('')
-    setDraft({ url: '', title: '', group })
+    setDraft({ url: '', title: '' })
     setFormError('')
     setEditorOpen(true)
   }
 
   function startEdit(bookmark: Bookmark): void {
     setEditingId(bookmark.id)
-    setDraft({ url: bookmark.url, title: bookmark.title, group: bookmark.group })
+    setDraft({ url: bookmark.url, title: bookmark.title })
     setFormError('')
     setEditorOpen(true)
   }
@@ -611,7 +578,12 @@ export function App({ initialBookmarks, initialError = '' }: AppProps) {
     setEditorOpen(false)
     setEditingId('')
     setFormError('')
-    setDraft({ url: '', title: '', group: '' })
+    setDraft({ url: '', title: '' })
+  }
+
+  function changeDraft(field: keyof BookmarkDraft, value: string): void {
+    setDraft((current) => ({ ...current, [field]: value }))
+    if (formError) setFormError('')
   }
 
   async function submit(event: Event): Promise<void> {
@@ -622,18 +594,16 @@ export function App({ initialBookmarks, initialError = '' }: AppProps) {
     try {
       const url = normalizeUrl(draft.url)
       const title = (draft.title.trim() || titleFromUrl(url)).slice(0, 200)
-      const group = (draft.group.trim() || UNGROUPED).slice(0, 60)
       const now = Date.now()
       const next = editingId
         ? bookmarks.map((bookmark) =>
-            bookmark.id === editingId ? { ...bookmark, url, title, group, updatedAt: now } : bookmark,
+            bookmark.id === editingId ? { ...bookmark, url, title, updatedAt: now } : bookmark,
           )
         : [
             {
               id: newId(),
               url,
               title,
-              group,
               createdAt: now,
               updatedAt: now,
               lastOpenedAt: 0,
@@ -643,8 +613,7 @@ export function App({ initialBookmarks, initialError = '' }: AppProps) {
       await commit(next)
       setEditorOpen(false)
       setEditingId('')
-      setDraft({ url: '', title: '', group: '' })
-      setStatus(editingId ? `已更新「${title}」` : `已固定「${title}」`)
+      setDraft({ url: '', title: '' })
     } catch (cause) {
       setFormError(errorText(cause))
     } finally {
@@ -665,7 +634,6 @@ export function App({ initialBookmarks, initialError = '' }: AppProps) {
           item.id === bookmark.id ? { ...item, lastOpenedAt: now } : item,
         ),
       )
-      setStatus(`已在右侧浏览窗口打开「${bookmark.title}」`)
     } catch (cause) {
       setError(errorText(cause))
     } finally {
@@ -683,7 +651,6 @@ export function App({ initialBookmarks, initialError = '' }: AppProps) {
     try {
       await commit(bookmarks.filter((item) => item.id !== bookmark.id))
       setConfirmDelete('')
-      setStatus(`已移除「${bookmark.title}」`)
     } catch (cause) {
       setError(errorText(cause))
     } finally {
@@ -694,88 +661,44 @@ export function App({ initialBookmarks, initialError = '' }: AppProps) {
   return (
     <div class="cp-shell cp-rail-shell">
       <header class="cp-rail-head">
-        <div class="cp-rail-heading">
-          <b>固定页</b>
-          <span>{bookmarks.length}</span>
-        </div>
+        <div class="cp-rail-heading"><b>固定页</b></div>
         <button
           type="button"
           class="cp-rail-add"
-          title="添加固定页"
+          title={editorOpen ? '请先完成当前编辑' : '添加固定页'}
           aria-label="添加固定页"
-          onClick={() => startCreate()}
+          disabled={editorOpen || saving}
+          onClick={startCreate}
         >
           <PlusIcon />
         </button>
       </header>
 
-      <label class="cp-rail-search">
-        <SearchIcon />
-        <input
-          value={query}
-          type="search"
-          placeholder="搜索固定页"
-          aria-label="搜索固定页"
-          onInput={(event) => setQuery((event.currentTarget as HTMLInputElement).value)}
-        />
-        {query ? (
-          <button type="button" title="清空搜索" aria-label="清空搜索" onClick={() => setQuery('')}>
-            <CloseIcon />
-          </button>
-        ) : null}
-      </label>
-
-      <div class="cp-rail-tools">
-        <label class="cp-rail-select">
-          <span>分组</span>
-          <select
-            value={selectedGroup}
-            aria-label="按分组筛选"
-            onChange={(event) => setSelectedGroup((event.currentTarget as HTMLSelectElement).value)}
-          >
-            <option value={ALL_GROUPS}>全部分组</option>
-            {groups.map((group) => (
-              <option key={group.name} value={group.name}>
-                {group.name} ({group.count})
-              </option>
-            ))}
-          </select>
+      {bookmarks.length >= SHOW_SEARCH_AT ? (
+        <label class="cp-rail-search">
+          <SearchIcon />
+          <input
+            value={query}
+            type="search"
+            placeholder="搜索固定页"
+            aria-label="搜索固定页"
+            onInput={(event) => setQuery((event.currentTarget as HTMLInputElement).value)}
+          />
+          {query ? (
+            <button type="button" title="清空搜索" aria-label="清空搜索" onClick={() => setQuery('')}>
+              <CloseIcon />
+            </button>
+          ) : null}
         </label>
-        <div class="cp-rail-sort" role="group" aria-label="排序方式">
-          <button
-            type="button"
-            class={sortMode === 'group' ? 'is-active' : ''}
-            title="按分组排列"
-            onClick={() => setSortMode('group')}
-          >
-            分组
-          </button>
-          <button
-            type="button"
-            class={sortMode === 'recent' ? 'is-active' : ''}
-            title="按最近打开排列"
-            onClick={() => setSortMode('recent')}
-          >
-            最近
-          </button>
-        </div>
-      </div>
-
-      {status ? (
-        <div class="cp-rail-status" role="status">
-          <span>{status}</span>
-          <button type="button" aria-label="关闭提示" onClick={() => setStatus('')}>
-            <CloseIcon />
-          </button>
-        </div>
       ) : null}
+
       {error ? (
-        <div class="cp-rail-status is-error" role="alert">
+        <p class="cp-rail-note is-error" role="alert">
           <span>{error}</span>
           <button type="button" aria-label="关闭错误" onClick={() => setError('')}>
             <CloseIcon />
           </button>
-        </div>
+        </p>
       ) : null}
 
       <main ref={mainRef} class="cp-rail-scroll">
@@ -788,141 +711,94 @@ export function App({ initialBookmarks, initialError = '' }: AppProps) {
               </span>
             ))}
           </div>
-        ) : !bookmarks.length ? (
+        ) : !bookmarks.length && !editorOpen ? (
           <div class="cp-rail-empty">
-            <span class="cp-rail-empty-mark"><BookmarkIcon /></span>
             <b>还没有固定页</b>
-            <p>添加后会一直固定在这里，右侧浏览窗口单独切换。</p>
             <button type="button" onClick={() => startCreate()}>
-              <PlusIcon /> 添加第一个
+              <PlusIcon /> 添加固定页
             </button>
           </div>
-        ) : !visible.length ? (
+        ) : !visible.length && !editorOpen ? (
           <div class="cp-rail-empty is-compact">
             <b>没有匹配的固定页</b>
-            <p>换个关键词，或清空分组筛选。</p>
           </div>
         ) : (
-          <>
-            <div ref={virtualRef} class="cp-rail-virtual" style={{ height: `${rail.height}px` }}>
-              {renderedRows.map((row) =>
-                row.kind === 'group' ? (
-                  <div class="cp-rail-group" style={{ top: `${row.top}px`, height: `${row.height}px` }}>
-                    <i
-                      class="cp-rail-dot"
-                      style={
-                        { '--cp-hue': String(groupHue(row.name)) } as Record<string, string>
-                      }
+          <div ref={virtualRef} class="cp-rail-virtual" style={{ height: `${rail.height}px` }}>
+            {renderedRows.map((row) =>
+              row.kind === 'editor' ? (
+                <form
+                  ref={editorRef}
+                  key={row.key}
+                  class={`cp-inline-editor${formError ? ' is-invalid' : ''}`}
+                  style={{ top: `${row.top}px`, height: `${row.height}px` }}
+                  aria-label={editingId ? '编辑固定页' : '添加固定页'}
+                  onSubmit={submit}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') {
+                      event.preventDefault()
+                      closeEditor()
+                    }
+                  }}
+                >
+                  <div class="cp-inline-row">
+                    <span class="cp-inline-mark" aria-hidden="true">
+                      {editingId ? <EditIcon /> : <PlusIcon />}
+                    </span>
+                    <input
+                      ref={urlInputRef}
+                      class="cp-inline-url"
+                      value={draft.url}
+                      type="text"
+                      spellcheck={false}
+                      autoComplete="off"
+                      placeholder="网址"
+                      aria-label="网址"
+                      aria-invalid={Boolean(formError)}
+                      onInput={(event) => changeDraft('url', (event.currentTarget as HTMLInputElement).value)}
                     />
-                    <span>{row.name}</span>
-                    <em>{row.count}</em>
                   </div>
-                ) : (
-                  <BookmarkRow
-                    key={row.key}
-                    bookmark={row.bookmark}
-                    top={row.top}
-                    active={Boolean(activeUrl) && siteKey(activeUrl) === siteKey(row.bookmark.url)}
-                    busy={busyId === row.bookmark.id}
-                    saving={saving}
-                    confirmingDelete={confirmDelete === row.bookmark.id}
-                    onOpen={(item) => void open(item)}
-                    onEdit={startEdit}
-                    onRemove={(item) => void remove(item)}
-                  />
-                ),
-              )}
-            </div>
-            <button type="button" class="cp-rail-add-row" onClick={() => startCreate()}>
-              <PlusIcon />
-              <span>添加固定页</span>
-            </button>
-            <p class="cp-rail-foot">
-              <span>{visible.length} 个固定页</span>
-              <span>链接保存在本机</span>
-            </p>
-          </>
+                  <div class="cp-inline-row">
+                    <span class="cp-inline-mark" aria-hidden="true" />
+                    <span class="cp-inline-copy">
+                      <input
+                        ref={titleInputRef}
+                        value={draft.title}
+                        type="text"
+                        maxLength={200}
+                        placeholder="标题（可选）"
+                        aria-label="标题"
+                        onInput={(event) => changeDraft('title', (event.currentTarget as HTMLInputElement).value)}
+                      />
+                      {formError ? <small class="cp-inline-error">{formError}</small> : null}
+                    </span>
+                    <span class="cp-inline-actions">
+                      <button type="button" title="取消" aria-label="取消" disabled={saving} onClick={closeEditor}>
+                        <CloseIcon />
+                      </button>
+                      <button type="submit" class="is-primary" title="保存" aria-label="保存" disabled={saving}>
+                        {saving ? <span class="cp-inline-saving" /> : <CheckIcon />}
+                      </button>
+                    </span>
+                  </div>
+                </form>
+              ) : (
+                <BookmarkRow
+                  key={row.key}
+                  bookmark={row.bookmark}
+                  top={row.top}
+                  active={Boolean(activeUrl) && pageKey(activeUrl) === pageKey(row.bookmark.url)}
+                  busy={busyId === row.bookmark.id}
+                  saving={saving}
+                  confirmingDelete={confirmDelete === row.bookmark.id}
+                  onOpen={(item) => void open(item)}
+                  onEdit={startEdit}
+                  onRemove={(item) => void remove(item)}
+                />
+              ),
+            )}
+          </div>
         )}
       </main>
-
-      {editorOpen ? (
-        <div
-          class="cp-dialog-layer"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) closeEditor()
-          }}
-        >
-          <form class="cp-editor cp-rail-editor" onSubmit={submit}>
-            <div class="cp-editor-head">
-              <b>{editingId ? '编辑固定页' : '添加固定页'}</b>
-              <button type="button" aria-label="关闭编辑" disabled={saving} onClick={closeEditor}>
-                <CloseIcon />
-              </button>
-            </div>
-            <label>
-              <span>网址</span>
-              <input
-                value={draft.url}
-                type="text"
-                spellcheck={false}
-                autoComplete="off"
-                placeholder="https://example.com"
-                onInput={(event) =>
-                  setDraft((current) => ({
-                    ...current,
-                    url: (event.currentTarget as HTMLInputElement).value,
-                  }))
-                }
-              />
-            </label>
-            <label>
-              <span>标题</span>
-              <input
-                value={draft.title}
-                type="text"
-                maxLength={200}
-                placeholder="留空则使用域名"
-                onInput={(event) =>
-                  setDraft((current) => ({
-                    ...current,
-                    title: (event.currentTarget as HTMLInputElement).value,
-                  }))
-                }
-              />
-            </label>
-            <label>
-              <span>分组</span>
-              <input
-                value={draft.group}
-                type="text"
-                maxLength={60}
-                list="cp-groups"
-                placeholder={UNGROUPED}
-                onInput={(event) =>
-                  setDraft((current) => ({
-                    ...current,
-                    group: (event.currentTarget as HTMLInputElement).value,
-                  }))
-                }
-              />
-              <datalist id="cp-groups">
-                {groups.map((group) => (
-                  <option key={group.name} value={group.name} />
-                ))}
-              </datalist>
-            </label>
-            {formError ? <p class="cp-form-error">{formError}</p> : null}
-            <div class="cp-editor-actions">
-              <button type="button" disabled={saving} onClick={closeEditor}>
-                取消
-              </button>
-              <button type="submit" class="is-primary" disabled={saving}>
-                {saving ? '保存中…' : '保存'}
-              </button>
-            </div>
-          </form>
-        </div>
-      ) : null}
     </div>
   )
 }
