@@ -3,6 +3,7 @@ import { render } from 'preact'
 import { App, loadBookmarks } from './App'
 import { postHostPainted, postHostReady } from './transport'
 import type { Bookmark } from './types'
+import './styles/workbench-base.css'
 import './styles.css'
 
 const THEMES = ['neutral', 'warm', 'graphite', 'noblue']
@@ -41,7 +42,7 @@ function applyTheme(theme: unknown, mode: unknown, background?: unknown): void {
   root.style.background =
     colorValue(background) ||
     colorValue(params.get('bg')) ||
-    (mode === 'dark' ? '#151514' : '#f7f7f5')
+    (mode === 'dark' ? '#0d0d0d' : '#f3f3f3')
 }
 
 function applyTokens(tokens: unknown): void {

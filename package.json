@@ -9,9 +9,10 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
-    "verify": "npm run typecheck && npm run build",
+    "verify": "npm run typecheck && npm run styles:check && npm run build",
     "install:local": "npm run build && node tools/install-local.mjs",
-    "package": "npm run build && node tools/package.mjs"
+    "package": "npm run build && node tools/package.mjs",
+    "styles:check": "node tools/check-workbench-style.mjs"
   },
   "dependencies": {
     "preact": "^10.25.4"

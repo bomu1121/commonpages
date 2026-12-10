@@ -6,8 +6,8 @@
     <meta name="color-scheme" content="light dark" />
     <title>常用页</title>
     <style>
-      html, body { margin: 0; height: 100%; background: #f7f7f5; }
-      html[data-mode="dark"], html[data-mode="dark"] body { background: #151514; }
+      html, body { margin: 0; height: 100%; background: #f3f3f3; }
+      html[data-mode="dark"], html[data-mode="dark"] body { background: #0d0d0d; }
       #app { height: 100%; }
     </style>
     <script>
@@ -34,7 +34,7 @@
         root.dataset.theme = theme
         root.dataset.mode = mode
         root.style.colorScheme = mode
-        root.style.background = bg || (mode === 'dark' ? '#151514' : '#f7f7f5')
+        root.style.background = bg || (mode === 'dark' ? '#0d0d0d' : '#f3f3f3')
       })()
     </script>
   </head>

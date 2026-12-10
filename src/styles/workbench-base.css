@@ -1,0 +1,503 @@
+/* Wensu workbench base
+ *
+ * The single source for host chrome tokens and plugin controls. Extracted from
+ * the calibrated Codex-style shell (src/styles/shell.css) and settings controls
+ * (src/styles/settings.css). Main window and plugin iframes consume this file;
+ * plugin code should use the .wf-* primitives instead of re-inventing heights,
+ * borders, focus rings or selected states.
+ *
+ * Geometry anchors: 30px buttons, 32px fields, 34px underline tabs, 7px radius,
+ * 0.13s interaction transitions. Selected states are neutral; blue is reserved
+ * for focus and semantic links, never for a generic active tab or button.
+ */
+
+:root {
+  --shell-titlebar: 46px;
+  --shell-rail: 52px;
+  --shell-sidebar-width: 274px;
+  --shell-gap: 8px;
+  --shell-radius: 12.5px;
+  --shell-canvas: #f3f3f3;
+  --shell-sidebar-bg: #f9f9f9;
+  --shell-rail-bg: #f9f9f9;
+  --shell-surface: #ffffff;
+  --shell-ink: #1a1c1f;
+  --shell-ink-2: #5b5d61;
+  --shell-ink-3: #8b8d91;
+  --shell-border: rgb(26 28 31 / 0.085);
+  --shell-border-light: rgb(26 28 31 / 0.05);
+  --shell-border-strong: rgb(26 28 31 / 0.16);
+  --shell-hover: rgb(26 28 31 / 0.055);
+  --shell-pressed: rgb(26 28 31 / 0.09);
+  --shell-selected: rgb(26 28 31 / 0.075);
+  --shell-card-border: var(--shell-border);
+  --shell-card-shadow: 0 1px 2px rgb(0 0 0 / 0.03), 0 8px 24px rgb(0 0 0 / 0.028);
+  --shell-font: "Segoe UI Variable Text", "Segoe UI", -apple-system,
+    BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --shell-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --wf-control-h: 30px;
+  --wf-field-h: 32px;
+  --wf-tab-h: 34px;
+  --wf-radius: 7px;
+  --wf-radius-card: 8px;
+  --wf-ease: 0.13s ease;
+  --wf-focus-ring: 0 0 0 2px var(--shell-border-light);
+}
+
+:root[data-mode="dark"] {
+  --shell-canvas: #0d0d0d;
+  --shell-sidebar-bg: #131313;
+  --shell-rail-bg: #0d0d0d;
+  --shell-surface: #181818;
+  --shell-ink: #f4f4f4;
+  --shell-ink-2: #b8b8b8;
+  --shell-ink-3: #8c8c8c;
+  --shell-border: rgb(255 255 255 / 0.08);
+  --shell-border-light: rgb(255 255 255 / 0.05);
+  --shell-border-strong: rgb(255 255 255 / 0.16);
+  --shell-hover: rgb(255 255 255 / 0.06);
+  --shell-pressed: rgb(255 255 255 / 0.1);
+  --shell-selected: rgb(255 255 255 / 0.085);
+  --shell-card-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.22);
+}
+
+:root {
+  --wf-canvas: var(--shell-canvas);
+  --wf-sidebar: var(--shell-sidebar-bg);
+  --wf-surface: var(--shell-surface);
+  --wf-ink: var(--shell-ink);
+  --wf-ink-2: var(--shell-ink-2);
+  --wf-ink-3: var(--shell-ink-3);
+  --wf-border: var(--shell-border);
+  --wf-border-light: var(--shell-border-light);
+  --wf-border-strong: var(--shell-border-strong);
+  --wf-hover: var(--shell-hover);
+  --wf-pressed: var(--shell-pressed);
+  --wf-selected: var(--shell-selected);
+  --wf-font: var(--shell-font);
+  --wf-blue: var(--blue, #0969da);
+}
+
+.wf-app,
+.wf-pane {
+  background: var(--wf-canvas);
+  color: var(--wf-ink);
+  font-family: var(--wf-font);
+  font-size: 13px;
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.wf-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wf-card {
+  border: 1px solid var(--wf-border);
+  border-radius: var(--wf-radius-card);
+  background: var(--wf-surface);
+}
+
+/* ---------- fields ---------- */
+
+.wf-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--wf-ink-3);
+  font: 400 11.5px/1.35 var(--wf-font);
+}
+
+.wf-field > span {
+  color: var(--wf-ink-3);
+}
+
+.wf-input,
+.wf-select,
+.wf-textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--wf-border);
+  border-radius: var(--wf-radius);
+  outline: 0;
+  background: var(--wf-surface);
+  color: var(--wf-ink);
+  font: 400 12.5px/1.4 var(--wf-font);
+  transition: border-color var(--wf-ease), box-shadow var(--wf-ease), background-color var(--wf-ease);
+}
+
+.wf-input,
+.wf-select {
+  height: var(--wf-field-h);
+  padding: 0 10px;
+}
+
+.wf-select {
+  padding-right: 8px;
+}
+
+.wf-textarea {
+  min-height: 72px;
+  padding: 8px 10px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.wf-input::placeholder,
+.wf-textarea::placeholder {
+  color: var(--wf-ink-3);
+}
+
+.wf-input:hover:not(:disabled),
+.wf-select:hover:not(:disabled),
+.wf-textarea:hover:not(:disabled) {
+  border-color: var(--wf-border-strong);
+}
+
+.wf-input:focus,
+.wf-select:focus,
+.wf-textarea:focus,
+.wf-input:focus-visible,
+.wf-select:focus-visible,
+.wf-textarea:focus-visible {
+  border-color: var(--wf-border-strong);
+  outline: 0;
+  box-shadow: var(--wf-focus-ring);
+}
+
+.wf-input:disabled,
+.wf-select:disabled,
+.wf-textarea:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.wf-search {
+  display: flex;
+  width: 100%;
+  height: var(--wf-field-h);
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  padding: 0 9px;
+  border: 1px solid var(--wf-border);
+  border-radius: var(--wf-radius);
+  background: var(--wf-surface);
+  color: var(--wf-ink-3);
+  transition: border-color var(--wf-ease), box-shadow var(--wf-ease), background-color var(--wf-ease);
+}
+
+.wf-search:focus-within {
+  border-color: var(--wf-border-strong);
+  box-shadow: var(--wf-focus-ring);
+}
+
+.wf-search > svg {
+  flex: none;
+}
+
+.wf-search input {
+  width: 100%;
+  min-width: 0;
+  flex: 1;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--wf-ink);
+  font: 400 12px/1 var(--wf-font);
+}
+
+.wf-search input::placeholder {
+  color: var(--wf-ink-3);
+}
+
+.wf-search-clear {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--wf-ink-3);
+}
+
+.wf-search-clear:hover {
+  background: var(--wf-selected);
+  color: var(--wf-ink);
+}
+
+.wf-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--wf-ink-2);
+  font: 400 12px/1.35 var(--wf-font);
+}
+
+.wf-check input[type="checkbox"],
+.wf-check input[type="radio"] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--wf-ink);
+}
+
+/* ---------- buttons ---------- */
+
+.wf-btn {
+  display: inline-flex;
+  height: var(--wf-control-h);
+  min-height: var(--wf-control-h);
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 11px;
+  border: 1px solid var(--wf-border);
+  border-radius: var(--wf-radius);
+  background: var(--wf-surface);
+  color: var(--wf-ink-2);
+  font: 400 12px/1 var(--wf-font);
+  white-space: nowrap;
+  transition: background-color var(--wf-ease), border-color var(--wf-ease), color var(--wf-ease), opacity var(--wf-ease);
+}
+
+.wf-btn:hover:not(:disabled) {
+  border-color: var(--wf-border-strong);
+  background: var(--wf-hover);
+  color: var(--wf-ink);
+}
+
+.wf-btn:active:not(:disabled) {
+  background: var(--wf-pressed);
+}
+
+.wf-btn:focus-visible,
+.wf-icon-btn:focus-visible,
+.wf-tab:focus-visible,
+.wf-seg > button:focus-visible {
+  outline: 2px solid var(--wf-blue);
+  outline-offset: 1px;
+}
+
+.wf-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.wf-btn-primary {
+  border-color: var(--wf-ink);
+  background: var(--wf-ink);
+  color: var(--wf-surface);
+}
+
+.wf-btn-primary:hover:not(:disabled) {
+  border-color: var(--wf-ink);
+  background: var(--wf-ink);
+  color: var(--wf-surface);
+  opacity: 0.88;
+}
+
+.wf-btn-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--wf-ink-2);
+}
+
+.wf-btn-ghost:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--wf-hover);
+  color: var(--wf-ink);
+}
+
+.wf-btn-danger {
+  border-color: color-mix(in srgb, var(--red, #cf222e) 38%, var(--wf-border));
+  background: color-mix(in srgb, var(--red, #cf222e) 8%, var(--wf-surface));
+  color: var(--red, #cf222e);
+}
+
+.wf-btn-sm {
+  height: 26px;
+  min-height: 26px;
+  padding: 0 9px;
+  font-size: 11.5px;
+}
+
+.wf-icon-btn {
+  display: inline-grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--wf-radius);
+  background: transparent;
+  color: var(--wf-ink-3);
+  transition: background-color var(--wf-ease), color var(--wf-ease), border-color var(--wf-ease);
+}
+
+.wf-icon-btn:hover:not(:disabled) {
+  background: var(--wf-hover);
+  color: var(--wf-ink);
+}
+
+.wf-icon-btn:active:not(:disabled),
+.wf-icon-btn.is-active {
+  background: var(--wf-pressed);
+  color: var(--wf-ink);
+}
+
+.wf-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* ---------- tabs and segmented controls ---------- */
+
+.wf-tabs {
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--wf-border);
+  scrollbar-width: none;
+}
+
+.wf-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.wf-tab {
+  position: relative;
+  display: inline-flex;
+  height: var(--wf-tab-h);
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+  border: 0;
+  background: transparent;
+  color: var(--wf-ink-3);
+  font: 400 12.5px/1 var(--wf-font);
+  white-space: nowrap;
+  transition: color var(--wf-ease), background-color var(--wf-ease);
+}
+
+.wf-tab:hover {
+  color: var(--wf-ink);
+}
+
+.wf-tab.is-active,
+.wf-tab[aria-selected="true"] {
+  color: var(--wf-ink);
+  font-weight: 500;
+}
+
+.wf-tab.is-active::after,
+.wf-tab[aria-selected="true"]::after {
+  position: absolute;
+  right: 8px;
+  bottom: -1px;
+  left: 8px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--wf-ink);
+  content: "";
+}
+
+.wf-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--wf-border-light);
+  border-radius: var(--wf-radius);
+  background: var(--wf-hover);
+}
+
+.wf-seg > button {
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--wf-ink-3);
+  font: 400 11.5px/1 var(--wf-font);
+  white-space: nowrap;
+  transition: background-color var(--wf-ease), color var(--wf-ease), box-shadow var(--wf-ease);
+}
+
+.wf-seg > button:hover {
+  background: var(--wf-hover);
+  color: var(--wf-ink);
+}
+
+.wf-seg > button.is-active,
+.wf-seg > button[aria-pressed="true"] {
+  background: var(--wf-surface);
+  color: var(--wf-ink);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 0 0 1px var(--wf-border-light);
+}
+
+/* ---------- menus ---------- */
+
+.wf-menu {
+  padding: 5px;
+  border: 1px solid var(--wf-border-strong);
+  border-radius: var(--wf-radius-card);
+  background: var(--wf-surface);
+  box-shadow: 0 14px 40px rgb(0 0 0 / 0.18), 0 2px 6px rgb(0 0 0 / 0.06);
+}
+
+.wf-menu > button {
+  display: flex;
+  width: 100%;
+  height: 28px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--wf-ink-2);
+  font: 400 12px/1 var(--wf-font);
+  text-align: left;
+}
+
+.wf-menu > button:hover:not(:disabled) {
+  background: var(--wf-hover);
+  color: var(--wf-ink);
+}
+
+.wf-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wf-btn,
+  .wf-icon-btn,
+  .wf-input,
+  .wf-select,
+  .wf-textarea,
+  .wf-search,
+  .wf-tab,
+  .wf-seg > button {
+    transition-duration: 0.01ms;
+  }
+}
