@@ -1,6 +1,6 @@
 {
   "name": "commonpages",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "type": "module",
   "description": "常用页：独立仓库的收藏夹 + 宿主页边浏览插件",

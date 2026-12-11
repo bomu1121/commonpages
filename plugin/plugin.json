@@ -1,7 +1,7 @@
 {
   "id": "commonpages.workbench",
   "name": "常用页",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "apiVersion": 2,
   "minAppVersion": "0.1.0",
   "description": "收藏常用网址，以常驻固定页栏和 Chrome 式标签浏览的方式打开。",
@@ -19,7 +19,11 @@
     "不抓正文、不直接联网"
   ],
   "main": "main.js",
-  "permissions": ["browser:open", "storage:readwrite", "favicon:read"],
+  "permissions": [
+    "browser:open",
+    "storage:readwrite",
+    "favicon:read"
+  ],
   "panels": [
     {
       "id": "workbench",
