@@ -617,48 +617,6 @@ select:focus-visible {
   min-height: 170px;
 }
 
-.cp-rail-skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 2px 3px;
-}
-
-.cp-rail-skeleton > span {
-  display: flex;
-  height: 34px;
-  align-items: center;
-  gap: 8px;
-  padding: 0 7px;
-}
-
-.cp-rail-skeleton i,
-.cp-rail-skeleton b {
-  display: block;
-  border-radius: 3px;
-  background: var(--cp-line);
-  opacity: 0.48;
-}
-
-.cp-rail-skeleton i {
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
-
-.cp-rail-skeleton b {
-  width: 58%;
-  height: 7px;
-}
-
-.cp-rail-skeleton span:nth-child(3n + 2) b {
-  width: 42%;
-}
-
-.cp-rail-skeleton span:nth-child(3n + 3) b {
-  width: 66%;
-}
-
 @media (max-width: 260px) {
   .cp-rail-head {
     padding-right: 6px;

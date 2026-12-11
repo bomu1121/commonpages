@@ -1,6 +1,6 @@
 import { render } from 'preact'
 
-import { App, loadBookmarks } from './App'
+import { App, loadBookmarks, loadFaviconCache, warmFavicons } from './App'
 import { postHostPainted, postHostReady } from './transport'
 import type { Bookmark } from './types'
 import './styles/workbench-base.css'
@@ -87,11 +87,14 @@ async function boot(): Promise<void> {
   await stylesReady()
   let initialBookmarks: Bookmark[] = []
   let initialError = ''
-  try {
-    initialBookmarks = await loadBookmarks()
-  } catch (cause) {
+  const [bookmarkResult] = await Promise.allSettled([loadBookmarks(), loadFaviconCache()])
+  if (bookmarkResult.status === 'fulfilled') {
+    initialBookmarks = bookmarkResult.value
+  } else {
+    const cause = bookmarkResult.reason
     initialError = cause instanceof Error ? cause.message : String(cause)
   }
+  await warmFavicons(initialBookmarks)
   render(<App initialBookmarks={initialBookmarks} initialError={initialError} />, root as HTMLElement)
   booted = true
   if (embedded) {

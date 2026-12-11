@@ -2,11 +2,21 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 
 import { faviconGet, onBrowserState, openBrowser, storageGet, storageSet } from './transport'
 import type { Bookmark, BookmarkDraft } from './types'
+import { QuietLoad } from './lib/quiet-load'
 
 const STORAGE_KEY = 'bookmarks.v1'
 const STORAGE_VERSION = 2
 const CHUNK_PREFIX = 'bookmarks.v2.'
 const CHUNK_BYTES = 180 * 1024
+const FAVICON_CACHE_KEY = 'favicons.v1'
+const FAVICON_CACHE_VERSION = 1
+const FAVICON_CACHE_LIMIT = 64
+const FAVICON_CACHE_BYTES = 192 * 1024
+const FAVICON_ENTRY_BYTES = 48 * 1024
+const FAVICON_TTL_MS = 24 * 60 * 60 * 1000
+const FAVICON_MISS_TTL_MS = 10 * 60 * 1000
+const FAVICON_WARM_LIMIT = 32
+const FAVICON_WARM_TIMEOUT_MS = 1200
 const SHOW_SEARCH_AT = 12
 const RAIL_ROW_HEIGHT = 34
 const RAIL_EDITOR_HEIGHT = RAIL_ROW_HEIGHT * 2
@@ -213,8 +223,13 @@ function initial(bookmark: Bookmark): string {
   return Array.from(text)[0]?.toUpperCase() || '•'
 }
 
-const faviconCache = new Map<string, string | null>()
+const faviconCache = new Map<string, string>()
+const faviconAt = new Map<string, number>()
+const faviconMissAt = new Map<string, number>()
 const faviconPending = new Map<string, Promise<string | null>>()
+let faviconLoad: Promise<void> | null = null
+let faviconSaveTimer = 0
+let faviconSaveRunning = false
 
 function faviconKey(url: string): string {
   try {
@@ -225,6 +240,135 @@ function faviconKey(url: string): string {
   }
 }
 
+function usableFavicon(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    (value.startsWith('data:image/') || /^https:\/\/icons\.duckduckgo\.com\//i.test(value))
+  )
+}
+
+/**
+ * Load the last icons the host returned before the first rail paint. The host
+ * keeps a 24h in-memory cache, but a new iframe starts with an empty module
+ * cache and would otherwise paint fallback letters for a frame or two.
+ */
+export function loadFaviconCache(): Promise<void> {
+  if (faviconLoad) return faviconLoad
+  faviconLoad = (async () => {
+    try {
+      const raw = await storageGet(FAVICON_CACHE_KEY)
+      if (!raw) return
+      const parsed = JSON.parse(raw) as {
+        version?: unknown
+        entries?: Record<string, { icon?: unknown; at?: unknown }>
+      }
+      if (parsed?.version !== FAVICON_CACHE_VERSION || !parsed.entries) return
+      for (const [key, entry] of Object.entries(parsed.entries)) {
+        if (!entry || !usableFavicon(entry.icon)) continue
+        if (entry.icon.length > FAVICON_ENTRY_BYTES) continue
+        faviconCache.set(key, entry.icon)
+        faviconAt.set(key, typeof entry.at === 'number' ? entry.at : 0)
+      }
+    } catch {
+      // Icons are decoration; a bad cache must never block the rail.
+    }
+  })()
+  return faviconLoad
+}
+
+function scheduleFaviconSave(): void {
+  if (faviconSaveTimer) return
+  faviconSaveTimer = window.setTimeout(() => {
+    faviconSaveTimer = 0
+    void saveFaviconCache()
+  }, 400)
+}
+
+async function saveFaviconCache(): Promise<void> {
+  if (faviconSaveRunning) {
+    scheduleFaviconSave()
+    return
+  }
+  faviconSaveRunning = true
+  try {
+    const entries = [...faviconCache.entries()]
+      .map(([key, icon]) => ({ key, icon, at: faviconAt.get(key) ?? 0 }))
+      .sort((left, right) => right.at - left.at)
+    const kept: Record<string, { icon: string; at: number }> = {}
+    let count = 0
+    let bytes = 0
+    for (const entry of entries) {
+      if (count >= FAVICON_CACHE_LIMIT) break
+      if (entry.icon.length > FAVICON_ENTRY_BYTES) continue
+      const size = entry.icon.length + entry.key.length + 32
+      if (bytes + size > FAVICON_CACHE_BYTES) continue
+      kept[entry.key] = { icon: entry.icon, at: entry.at }
+      count += 1
+      bytes += size
+    }
+    await storageSet(
+      FAVICON_CACHE_KEY,
+      JSON.stringify({ version: FAVICON_CACHE_VERSION, entries: kept }),
+    )
+  } catch {
+    // A failed cache write only costs one fallback frame next time.
+  } finally {
+    faviconSaveRunning = false
+  }
+}
+
+function requestFavicon(key: string, url: string): Promise<string | null> {
+  let pending = faviconPending.get(key)
+  if (!pending) {
+    pending = faviconGet(url)
+      .then((value) => {
+        const icon = usableFavicon(value) ? value : null
+        if (icon) {
+          faviconCache.set(key, icon)
+          faviconAt.set(key, Date.now())
+          faviconMissAt.delete(key)
+          scheduleFaviconSave()
+        } else {
+          faviconMissAt.set(key, Date.now())
+        }
+        return icon
+      })
+      .catch(() => {
+        faviconMissAt.set(key, Date.now())
+        return null
+      })
+      .finally(() => faviconPending.delete(key))
+    faviconPending.set(key, pending)
+  }
+  return pending
+}
+
+/**
+ * Warm the icons for the rows that can appear in the first rail viewport.
+ * The host paints its quiet boot line while this runs, so a cold cache costs
+ * one intentional loading state instead of letters swapping to icons in view.
+ */
+export async function warmFavicons(bookmarks: Bookmark[]): Promise<void> {
+  const missing = new Map<string, string>()
+  for (const bookmark of bookmarks.slice(0, FAVICON_WARM_LIMIT)) {
+    const key = faviconKey(bookmark.url)
+    if (!faviconCache.has(key)) missing.set(key, bookmark.url)
+  }
+  if (!missing.size) return
+  let timer = 0
+  const timeout = new Promise<void>((resolve) => {
+    timer = window.setTimeout(resolve, FAVICON_WARM_TIMEOUT_MS)
+  })
+  try {
+    await Promise.race([
+      Promise.allSettled([...missing].map(([key, url]) => requestFavicon(key, url))),
+      timeout,
+    ])
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
 function useFavicon(url: string): string | null {
   const key = faviconKey(url)
   const [icon, setIcon] = useState<string | null>(() => faviconCache.get(key) ?? null)
@@ -232,23 +376,18 @@ function useFavicon(url: string): string | null {
   useEffect(() => {
     let cancelled = false
     const cached = faviconCache.get(key)
-    if (cached !== undefined) {
+    if (cached) {
       setIcon(cached)
-      return
+      if (Date.now() - (faviconAt.get(key) ?? 0) < FAVICON_TTL_MS) return
+    } else {
+      const missedAt = faviconMissAt.get(key)
+      if (missedAt && Date.now() - missedAt < FAVICON_MISS_TTL_MS) {
+        setIcon(null)
+        return
+      }
+      setIcon(null)
     }
-    setIcon(null)
-    let pending = faviconPending.get(key)
-    if (!pending) {
-      pending = faviconGet(url)
-        .then((value) => {
-          faviconCache.set(key, value)
-          return value
-        })
-        .catch(() => null)
-        .finally(() => faviconPending.delete(key))
-      faviconPending.set(key, pending)
-    }
-    void pending.then((value) => {
+    void requestFavicon(key, url).then((value) => {
       if (!cancelled) setIcon(value)
     })
     return () => {
@@ -703,14 +842,7 @@ export function App({ initialBookmarks, initialError = '' }: AppProps) {
 
       <main ref={mainRef} class="cp-rail-scroll">
         {loading ? (
-          <div class="cp-rail-skeleton" aria-label="正在读取固定页">
-            {Array.from({ length: 9 }, (_, index) => (
-              <span key={index}>
-                <i />
-                <b />
-              </span>
-            ))}
-          </div>
+          <QuietLoad label="正在读取固定页…" compact />
         ) : !bookmarks.length && !editorOpen ? (
           <div class="cp-rail-empty">
             <b>还没有固定页</b>

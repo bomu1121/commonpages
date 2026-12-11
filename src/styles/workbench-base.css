@@ -478,6 +478,79 @@
   color: var(--wf-ink);
 }
 
+/* Canonical workbench loading state.
+ *
+ * Use .wf-quiet for any in-panel load that replaces or refreshes content.
+ * Loads under 250ms should render nothing (QuietLoad delays mounting by
+ * 250ms); slower loads get one 2px indeterminate line and one status line.
+ * Never re-render a stack of skeleton rows on refresh, tab switch, or
+ * minimize/restore — those read as a second page load. */
+.wf-quiet {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  align-items: flex-start;
+  justify-content: center;
+  padding: clamp(40px, 12vh, 112px) 16px 0;
+  color: var(--wf-ink-3);
+  font: 400 12px/1.6 var(--wf-font);
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.wf-quiet.is-compact {
+  padding-top: 18px;
+  font-size: 11.5px;
+}
+
+.wf-quiet.is-visible {
+  opacity: 1;
+}
+
+.wf-quiet-line {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 2px;
+  overflow: hidden;
+  background: var(--shell-border-light, rgb(26 28 31 / 0.05));
+}
+
+.wf-quiet-line::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 32%;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--blue, #0969da) 45%, transparent) 30%,
+    var(--blue, #0969da) 50%,
+    color-mix(in srgb, var(--blue, #0969da) 45%, transparent) 70%,
+    transparent
+  );
+  content: '';
+  transform: translateX(-140%);
+  animation: wf-quiet-sweep 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes wf-quiet-sweep {
+  to { transform: translateX(440%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wf-quiet-line::after {
+    width: 100%;
+    opacity: 0.5;
+    animation: none;
+    transform: none;
+  }
+}
+
 .wf-sr-only {
   position: absolute;
   width: 1px;

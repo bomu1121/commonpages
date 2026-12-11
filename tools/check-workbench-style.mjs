@@ -16,13 +16,15 @@ if (!fs.existsSync(stylePath)) fail('src/styles/workbench-base.css is missing; r
 if (!fs.existsSync(lockPath)) fail('workbench-style.lock.json is missing; run `npm run styles:sync` in the main app')
 
 const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'))
-const text = fs.readFileSync(stylePath, 'utf8')
+// Line endings are a checkout artifact (text=auto / core.autocrlf), so fold CRLF
+// to LF before hashing to keep the lock stable across platforms.
+const text = fs.readFileSync(stylePath, 'utf8').replace(/\r\n/g, '\n')
 const sha256 = crypto.createHash('sha256').update(text).digest('hex')
 if (sha256 !== lock.sha256) {
   fail(`style bytes drifted (expected ${String(lock.sha256).slice(0, 12)}, got ${sha256.slice(0, 12)})`)
 }
 
-for (const selector of ['.wf-input', '.wf-btn', '.wf-tabs', '.wf-seg', '.wf-check']) {
+for (const selector of ['.wf-input', '.wf-btn', '.wf-tabs', '.wf-seg', '.wf-check', '.wf-quiet', '.wf-quiet-line']) {
   if (!text.includes(selector)) fail(`shared base is missing ${selector}`)
 }
 
